@@ -45,7 +45,7 @@ jobs:
             if gh issue list --state open --search "in:title \"$title\"" --json title --jq '.[].title' | grep -qxF "$title"; then
               echo "La issue è già aperta."
             else
-              gh issue create --title "$title" --body "$(printf 'Il sito della Polizia di Stato risponde «Accesso negato» ai server di GitHub, quindi il job «Elenco Tutor» non può leggere la pagina.\n\nDa fare a mano: aprire %s e guardare il mese nel nome del PDF. Se non è quello della prima riga di `tools/data/tutor.csv`, aggiornare l'"'"'elenco con `tools/tutor_pdf.py`.' "$PAGE")"
+              gh issue create --title "$title" --body "$(printf 'Il sito della Polizia di Stato risponde «Accesso negato» ai server di GitHub, quindi il job «Elenco Tutor» non può leggere la pagina.\n\nDa fare a mano, con il browser dell'"'"'app Claude:\n1. aprire %s e guardare il mese nel nome del PDF «Elenco tratti controllati con il Tutor»;\n2. se è lo stesso della prima riga di `tools/data/tutor.csv`, chiudere questa issue;\n3. altrimenti scaricare il PDF e chiedere a Claude di aggiornare l'"'"'elenco con `tools/tutor_pdf.py` (pull request da controllare prima di unire).' "$PAGE")"
             fi
             echo "new=false" >> "$GITHUB_OUTPUT"
             exit 0
