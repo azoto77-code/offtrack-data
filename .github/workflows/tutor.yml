@@ -26,10 +26,21 @@ jobs:
       - name: The PDF on the page
         id: pdf
         run: |
-          curl -fsSL --retry 3 -A OffTrack-data "$PAGE" -o page.html
-          # <a href='/statics/19/elenco-tratti-controllati-con-il-tutor-maggio-2026.pdf' title='ELENCO TRATTI CONTROLLATI con il TUTOR maggio 2026'>
-          link=$(grep -oiE "href=['\"][^'\"]*tutor[^'\"]*\.pdf['\"]" page.html | head -1 | sed -E "s/^href=['\"]//; s/['\"]$//")
-          if [ -z "$link" ]; then echo "::error::Nessun PDF del Tutor su $PAGE"; exit 1; fi
+          # The site can answer the runners of GitHub with a page without the list (a page in maintenance, a check):
+          # three tries a minute apart, and what came back is written in the log to see why.
+          link=""
+          for try in 1 2 3; do
+            rm -f page.html; curl -fsSL --retry 3 -A OffTrack-data "$PAGE" -o page.html || touch page.html
+            # <a href='/statics/19/elenco-tratti-controllati-con-il-tutor-maggio-2026.pdf' title='ELENCO TRATTI CONTROLLATI con il TUTOR maggio 2026'>
+            link=$(grep -oiE "href=['\"][^'\"]*tutor[^'\"]*\.pdf['\"]" page.html 2>/dev/null | head -1 | sed -E "s/^href=['\"]//; s/['\"]$//" || true)
+            [ -n "$link" ] && break
+            echo "Tentativo $try senza PDF: $(wc -c < page.html) byte, $(grep -oiE '<title>[^<]*' page.html 2>/dev/null | head -1 || true)"
+            if [ "$try" -lt 3 ]; then sleep 60; fi
+          done
+          if [ -z "$link" ]; then
+            echo "Inizio della pagina ricevuta:"; head -c 1500 page.html 2>/dev/null || true; echo
+            echo "::error::Nessun PDF del Tutor su $PAGE dopo 3 tentativi (la pagina ricevuta è nel log)"; exit 1
+          fi
           case "$link" in http*) url="$link" ;; *) url="https://www.poliziadistato.it$link" ;; esac
           # The month and year in the file's name: "maggio-2026" -> "maggio 2026".
           edition=$(basename "$link" .pdf | grep -oE '[a-z]+-[0-9]{4}$' | tr '-' ' ')
