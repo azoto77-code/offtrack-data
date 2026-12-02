@@ -26,10 +26,34 @@ jobs:
       - name: The PDF on the page
         id: pdf
         run: |
-          curl -fsSL --retry 3 -A OffTrack-data "$PAGE" -o page.html
-          # <a href='/statics/19/elenco-tratti-controllati-con-il-tutor-maggio-2026.pdf' title='ELENCO TRATTI CONTROLLATI con il TUTOR maggio 2026'>
-          link=$(grep -oiE "href=['\"][^'\"]*tutor[^'\"]*\.pdf['\"]" page.html | head -1 | sed -E "s/^href=['\"]//; s/['\"]$//")
-          if [ -z "$link" ]; then echo "::error::Nessun PDF del Tutor su $PAGE"; exit 1; fi
+          # The site can answer the runners of GitHub with a page without the list (a page in maintenance, a check):
+          # three tries a minute apart, and what came back is written in the log to see why.
+          link=""
+          for try in 1 2 3; do
+            rm -f page.html; curl -fsSL --retry 3 -A OffTrack-data "$PAGE" -o page.html || touch page.html
+            # <a href='/statics/19/elenco-tratti-controllati-con-il-tutor-maggio-2026.pdf' title='ELENCO TRATTI CONTROLLATI con il TUTOR maggio 2026'>
+            link=$(grep -oiE "href=['\"][^'\"]*tutor[^'\"]*\.pdf['\"]" page.html 2>/dev/null | head -1 | sed -E "s/^href=['\"]//; s/['\"]$//" || true)
+            [ -n "$link" ] && break
+            echo "Tentativo $try senza PDF: $(wc -c < page.html) byte, $(grep -oiE '<title>[^<]*' page.html 2>/dev/null | head -1 || true)"
+            if [ "$try" -lt 3 ]; then sleep 60; fi
+          done
+          if [ -z "$link" ] && grep -qi '<title>Accesso negato' page.html; then
+            # The site turns away the runners of GitHub (December 2026): no way round it, the list stays as it is and an
+            # issue asks for a look by hand, once a month at most.
+            title="Elenco Tutor da controllare a mano ($(date +%Y-%m))"
+            echo "::warning::Il sito della Polizia di Stato nega l'accesso ai server di GitHub: l'elenco resta quello di prima."
+            if gh issue list --state open --search "in:title \"$title\"" --json title --jq '.[].title' | grep -qxF "$title"; then
+              echo "La issue è già aperta."
+            else
+              gh issue create --title "$title" --body "$(printf 'Il sito della Polizia di Stato risponde «Accesso negato» ai server di GitHub, quindi il job «Elenco Tutor» non può leggere la pagina.\n\nDa fare a mano, con il browser dell'"'"'app Claude:\n1. aprire %s e guardare il mese nel nome del PDF «Elenco tratti controllati con il Tutor»;\n2. se è lo stesso della prima riga di `tools/data/tutor.csv`, chiudere questa issue;\n3. altrimenti scaricare il PDF e chiedere a Claude di aggiornare l'"'"'elenco con `tools/tutor_pdf.py` (pull request da controllare prima di unire).' "$PAGE")"
+            fi
+            echo "new=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -z "$link" ]; then
+            echo "Inizio della pagina ricevuta:"; head -c 1500 page.html 2>/dev/null || true; echo
+            echo "::error::Nessun PDF del Tutor su $PAGE dopo 3 tentativi (la pagina ricevuta è nel log)"; exit 1
+          fi
           case "$link" in http*) url="$link" ;; *) url="https://www.poliziadistato.it$link" ;; esac
           # The month and year in the file's name: "maggio-2026" -> "maggio 2026".
           edition=$(basename "$link" .pdf | grep -oE '[a-z]+-[0-9]{4}$' | tr '-' ' ')
